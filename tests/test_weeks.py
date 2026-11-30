@@ -5,6 +5,8 @@ import pytest
 
 from lowass_sync.calendar.model import Event
 from lowass_sync.calendar.weeks import (
+    TODAY_PREFIXES,
+    button_range,
     diag_lines,
     nav_button_names,
     range_end,
@@ -92,3 +94,12 @@ def test_diag_lines_headers_only_with_weeks():
 @pytest.mark.parametrize("weeks", [0, 1])
 def test_diag_lines_without_nodes_does_not_fail(weeks):
     assert isinstance(diag_lines([([], False)], weeks), list)
+
+
+def test_button_range_is_the_text_after_the_colon():
+    assert button_range(f"Přejít na další týden: 07. {DASH} 13. prosinec 2026") == f"07. {DASH} 13. prosinec 2026"
+    assert button_range("") == ""
+
+
+def test_today_prefixes_are_folded_czech_and_english():
+    assert TODAY_PREFIXES == ("prejit na dnesni den", "go to today")

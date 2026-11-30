@@ -2,11 +2,11 @@
 """Reads the calendar of the new Outlook (olk.exe) through UI Automation and writes the events of a day as an .ics file.
 
 Usage (Windows): python -m lowass_sync.outlook_sync --out today.ics [--date YYYY-MM-DD] [--all]
-Outlook must show the calendar (week or day view) of the wanted day. --weeks N also reads the next N weeks (buttons, no mouse).
+Outlook must show the calendar (week or day view) of the wanted day. --weeks N also reads the next N weeks (buttons).
 Google: python -m lowass_sync.outlook_sync --gcal-calendar ID (--gcal-oauth client_secret.json | --gcal-key key.json) [--dry-run] [--exclude REGEX]
 syncs every visible event to the Google calendar (events of this tool only; --max-delete N guards against mass deletes).
---gcal-oauth signs in as the owner of a personal Gmail account (token cached in --gcal-token); --gcal-key uses a service account.
-python -m lowass_sync.outlook_sync --gcal-list (--gcal-oauth FILE | --gcal-key FILE) prints the calendar ids and names and exits.
+--gcal-oauth signs in as the owner of a personal Gmail account (token cached in --gcal-token); --gcal-key: service account.
+python -m lowass_sync.outlook_sync --gcal-list (--gcal-oauth FILE | --gcal-key FILE) prints the calendar ids and names.
 """
 from __future__ import annotations
 
@@ -34,26 +34,28 @@ MAX_WEEKS = 8
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", metavar="FILE", help="the .ics file to write (required without --gcal-calendar)")
+    ap.add_argument("--out", metavar="FILE", help="the .ics file to write (needed without --gcal-calendar)")
     ap.add_argument("--gcal-calendar", metavar="ID", help="Google calendar id to sync to (needs --gcal-oauth or --gcal-key)")
-    ap.add_argument("--gcal-key", metavar="FILE", help="service account key file of Google (alternative to --gcal-oauth)")
-    ap.add_argument("--gcal-oauth", metavar="FILE", help="OAuth client secret JSON of Google (user sign-in; alternative to --gcal-key)")
+    ap.add_argument("--gcal-key", metavar="FILE", help="service account key file of Google")
+    ap.add_argument("--gcal-oauth", metavar="FILE", help="OAuth client secret JSON of Google (user sign-in)")
     ap.add_argument("--gcal-token", default=str(default_token_path()), metavar="FILE", help="Google: where the OAuth token is cached (default: %(default)s)")
     ap.add_argument("--gcal-list", action="store_true", help="Google: print the calendar ids and names and exit (needs --gcal-oauth or --gcal-key)")
     ap.add_argument("--exclude", type=lambda text: re.compile(text, re.IGNORECASE), metavar="REGEX",
                     help="drop events whose title matches (case-insensitive search); applies to .ics and Google")
     ap.add_argument("--dry-run", action="store_true", help="Google: show what would change, write nothing")
     ap.add_argument("--max-delete", type=int, default=10, metavar="N", help="Google: refuse to delete more than N events")
-    ap.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD", help="day to export (default: today as Outlook shows it)")
+    ap.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD", help="day to export (default: today in Outlook)")
     ap.add_argument("--all", action="store_true", help="export every visible day instead of one")
     ap.add_argument("--weeks", type=int, default=0, metavar="N", help="also read the next N weeks (0..8), then go back to this week")
     ap.add_argument("--process", default="olk.exe", help="executable of the app")
     ap.add_argument("--window", default=None, metavar="REGEX")
+    ap.add_argument("--prefer-window", dest="window_prefer", default="Kalend|Calendar", metavar="REGEX",
+                    help="of several matching windows use one with such a title first (default: %(default)s)")
     ap.add_argument("--tzid", default="Europe/Prague")
     ap.add_argument("--restore-minimized", action="store_true",
-                    help="show a minimised Outlook in the background (no focus change) for the read, then minimise it again")
+                    help="show a minimised Outlook in the background for the read, then minimise it again")
     ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
-    ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
+    ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private)")
     args = ap.parse_args(argv)
     if not 0 <= args.weeks <= MAX_WEEKS:
         ap.error(f"--weeks must be between 0 and {MAX_WEEKS}")
@@ -71,7 +73,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--gcal-oauth and --gcal-key need --gcal-calendar")
     if not args.gcal_calendar and not args.out and not args.diag:
         ap.error("--out is required without --gcal-calendar")
-    # fields the shared window chooser and snapshot expect
+    # fields the window chooser and snapshot expect
     args.list_windows, args.pid = False, None
     args.depth, args.max_elements, args.enable_accessibility = 40, 20000, True
     return args

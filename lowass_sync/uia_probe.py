@@ -15,6 +15,7 @@ Read-only: nothing is clicked or typed. A dump contains the visible texts (meeti
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -59,6 +60,9 @@ def choose(args: argparse.Namespace):
         pids = pids_by_process(chosen, args.process.split(","))
         chosen = [w for w in chosen if w.pid in pids]
     chosen.sort(key=lambda w: not w.title)  # stable: windows with a title first, an app owns many hidden ones
+    prefer = getattr(args, "window_prefer", None)
+    if prefer:  # e.g. the calendar window before a compose window of the same app (stable: keeps the order above otherwise)
+        chosen.sort(key=lambda w: not re.search(prefer, w.title, re.IGNORECASE))
     if not chosen:
         raise SystemExit("no window matches; see --list-windows")
     if len(chosen) > 1:

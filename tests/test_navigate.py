@@ -21,6 +21,9 @@ def children(element):
     return element.kids
 
 
+QUIET = {"sleep": lambda seconds: None, "foreground": lambda: "", "current": lambda root: "", "today": lambda root, target: True}
+
+
 def window(next_name="Přejít na další týden: 07. \u2013 13. prosinec 2026"):
     return Fake("Window", "Fake", [
         Fake("Pane", "", [Fake("Button", "Přejít na předchozí týden: 23. \u2013 29. listopad 2026")]),
@@ -84,15 +87,15 @@ def test_press_week_false_when_button_missing_or_invoke_fails():
 
 def test_weeks_session_goes_back_as_many_steps_as_succeeded():
     calls = []
-    results = iter([True, True, False])
+    results = iter([True, True, False, False])  # the last forward step is repeated once
 
     def press(root, forward):
         calls.append(forward)
         return next(results) if forward else True
 
-    with weeks_session("root", press) as walk:
+    with weeks_session("root", press, **QUIET) as walk:
         assert [walk.forward(), walk.forward(), walk.forward()] == [True, True, False]
-    assert calls == [True, True, True, False, False]
+    assert calls == [True, True, True, True, False, False]
 
 
 def test_weeks_session_goes_back_after_an_exception():
@@ -102,7 +105,7 @@ def test_weeks_session_goes_back_after_an_exception():
         calls.append(forward)
         return True
 
-    with pytest.raises(ValueError, match="fake failure"), weeks_session("root", press) as walk:
+    with pytest.raises(ValueError, match="fake failure"), weeks_session("root", press, **QUIET) as walk:
         walk.forward()
         raise ValueError("fake failure")
     assert calls == [True, False]
@@ -116,14 +119,16 @@ def test_read_weeks_stops_at_failed_step_keeps_weeks_and_returns(capsys):
         return not forward or calls.count(True) < 3
 
     shots = iter(range(10))
-    weeks = read_weeks("root", argparse.Namespace(), 4, press, first=lambda r, a: ([], next(shots)), later=lambda r, a: ([], next(shots)))
+    weeks = read_weeks("root", argparse.Namespace(), 4, press, first=lambda r, a: ([], next(shots)), later=lambda r, a: ([], next(shots)),
+                       **QUIET)
     assert [w[1] for w in weeks] == [0, 1, 2]
-    assert calls == [True, True, True, False, False]
+    assert calls == [True, True, True, True, False, False]
     assert "cannot move to week +3; keeping weeks +0..+2" in capsys.readouterr().out
 
 
 def test_read_weeks_failed_step_prints_warning_with_week_index(capsys):
-    read_weeks("root", argparse.Namespace(), 2, lambda root, forward: False, first=lambda r, a: ([], False), later=lambda r, a: ([], False))
+    read_weeks("root", argparse.Namespace(), 2, lambda root, forward: False, first=lambda r, a: ([], False), later=lambda r, a: ([], False),
+               **QUIET)
     assert "cannot move to week +1" in capsys.readouterr().out
 
 

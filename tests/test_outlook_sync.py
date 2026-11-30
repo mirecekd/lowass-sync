@@ -149,3 +149,9 @@ def test_sync_google_uses_the_given_window(monkeypatch):
     args = outlook_sync.parse(["--gcal-calendar", "cal-id", "--gcal-key", "fake-key.json"])
     outlook_sync.sync_google([fake_event("Fake review", day=24)], args, (date(2026, 11, 23), date(2026, 12, 6)))
     assert seen["window"] == (date(2026, 11, 23), date(2026, 12, 6))
+
+
+def test_prefer_window_defaults_to_the_calendar_and_can_be_changed():
+    assert outlook_sync.parse(["--out", "x.ics"]).window_prefer == "Kalend|Calendar"
+    assert outlook_sync.parse(["--out", "x.ics", "--prefer-window", "Fake"]).window_prefer == "Fake"
+    assert outlook_sync.parse(["--out", "x.ics"]).window is None

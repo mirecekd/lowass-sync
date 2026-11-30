@@ -9,8 +9,17 @@ import time
 from collections.abc import Callable, Iterator
 
 from lowass_sync.calendar.outlook_name import fold
-from lowass_sync.calendar.weeks import NEXT_PREFIXES, PREVIOUS_PREFIXES
-from lowass_sync.uia.pywinauto_reader import children_of, read_element
+from lowass_sync.calendar.weeks import (
+    NEXT_PREFIXES,
+    PREVIOUS_PREFIXES,
+    TODAY_PREFIXES,
+    button_range,
+)
+from lowass_sync.uia.pywinauto_reader import (
+    children_of,
+    foreground_process,
+    read_element,
+)
 from lowass_sync.uia.session import settled_snapshot, snapshot
 from lowass_sync.uia.tree import Node
 
@@ -18,6 +27,7 @@ WAIT_S = 12.0  # how long a pressed button may take to change the calendar
 POLL_S = 0.5
 SETTLE_S = 1.0  # events load a moment after the new week range shows
 MAX_ELEMENTS = 20000
+RETRY_WAIT_S = 2.0  # pause before the one repeat of a failed forward step
 
 
 def find_button(root, prefixes: tuple[str, ...], children: Callable, read: Callable, max_elements: int = MAX_ELEMENTS):
@@ -62,37 +72,109 @@ def press_week(root, forward: bool, wait_s: float = WAIT_S, *, children: Callabl
     return False
 
 
-class WeekWalk:
-    """Counts the successful forward steps, so the way back is exactly as long."""
+def next_name(root, children: Callable = children_of, read: Callable = read_element) -> str:
+    """Name of the 'next week' button (the range after the colon, no event titles); '' when unknown."""
+    try:
+        button = find_button(root, NEXT_PREFIXES, children, read)
+        return "" if button is None else read(button)["name"]
+    except Exception:  # noqa: BLE001
+        return ""
 
-    def __init__(self, root, press: Callable[..., bool]) -> None:
-        self.root, self.press, self.steps = root, press, 0
+
+def press_today(root, target: str, *, children: Callable = children_of, read: Callable = read_element,
+                invoke: Callable = invoke_element, sleep: Callable = time.sleep, clock: Callable = time.monotonic) -> bool:
+    """Presses 'go to today', waits until the 'next week' name is target. False when the button is missing or fails."""
+    try:
+        button = find_button(root, TODAY_PREFIXES, children, read)
+        if button is None:
+            return False
+        invoke(button)
+        deadline = clock() + WAIT_S
+        while target and clock() < deadline and next_name(root, children, read) != target:
+            sleep(POLL_S)
+        sleep(SETTLE_S)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+class FocusWatch:
+    """Prints 'focus: <process name>' when the foreground process changed since the previous check (never a title)."""
+
+    def __init__(self, foreground: Callable[[], str]) -> None:
+        self.foreground, self.last = foreground, None
+
+    def check(self) -> None:
+        try:
+            name = self.foreground()
+        except Exception:  # noqa: BLE001
+            name = ""
+        if name != self.last:
+            self.last = name
+            if name:
+                print(f"focus: {name}")
+
+
+class WeekWalk:
+    """Counts the successful forward steps, so the way back is exactly as long. A failed step is repeated once."""
+
+    def __init__(self, root, press: Callable[..., bool], sleep: Callable, focus: FocusWatch) -> None:
+        self.root, self.press, self.sleep, self.focus, self.steps = root, press, sleep, focus, 0
 
     def forward(self) -> bool:
-        moved = self.press(self.root, True)
+        moved = self.press(self.root, True) or (self.sleep(RETRY_WAIT_S), self.press(self.root, True))[1]
         self.steps += int(moved)
+        self.focus.check()
         return moved
 
 
+def go_back(walk: WeekWalk, original: str, today: Callable, current: Callable) -> None:
+    """'Previous week' once per successful step; when a step fails or the 'next week' name differs from the original,
+    'go to today'. Prints the outcome (ranges only)."""
+    stepped_back = True
+    for n in range(walk.steps):
+        if not walk.press(walk.root, False):
+            print(f"warning: step back {n + 1} of {walk.steps} failed")
+            stepped_back = False
+            break
+    if not original:
+        print("warning: the original week is unknown, the way back cannot be verified")
+        return
+    if not stepped_back or current(walk.root) != original:
+        print("warning: not on the original week; pressing 'go to today'")
+        if not today(walk.root, original):
+            print("warning: 'go to today' button not found or failed")
+    now = current(walk.root)
+    if now == original:
+        print("back on the original week")
+    else:
+        print(f"warning: Outlook is left on another week (original range: {button_range(original)}, now: {button_range(now)})")
+
+
 @contextlib.contextmanager
-def weeks_session(root, press: Callable[..., bool] = press_week) -> Iterator[WeekWalk]:
-    """Yields a WeekWalk; on leaving (also on an exception) presses 'previous week' once per successful forward step."""
-    walk = WeekWalk(root, press)
+def weeks_session(root, press: Callable[..., bool] = press_week, *, sleep: Callable = time.sleep,
+                  foreground: Callable[[], str] = foreground_process, today: Callable = press_today,
+                  current: Callable = next_name) -> Iterator[WeekWalk]:
+    """Yields a WeekWalk; on leaving (also on an exception) goes back to the original week. Never raises from the way back."""
+    focus = FocusWatch(foreground)
+    walk, original = WeekWalk(root, press, sleep, focus), current(root)
+    focus.check()
     try:
         yield walk
     finally:
-        for back in range(walk.steps):
-            if not press(root, False):
-                print(f"warning: could not return to the original week (step back {back + 1} of {walk.steps} failed)")
-                break
+        try:
+            go_back(walk, original, today, current)
+            focus.check()
+        except Exception as exc:  # noqa: BLE001
+            print(f"warning: the way back failed ({type(exc).__name__})")
 
 
 def read_weeks(root, args: argparse.Namespace, count: int, press: Callable[..., bool] = press_week,
-               first: Callable = settled_snapshot, later: Callable = snapshot) -> list[tuple[list[Node], bool]]:
+               first: Callable = settled_snapshot, later: Callable = snapshot, **session) -> list[tuple[list[Node], bool]]:
     """Snapshots of the visible week and of up to count following weeks, then back to the visible week. A failed step
-    ends the walk with a warning and keeps the weeks read so far."""
+    ends the walk with a warning and keeps the weeks read so far. session: weeks_session options (tests inject them)."""
     weeks = []
-    with weeks_session(root, press) as walk:
+    with weeks_session(root, press, **session) as walk:
         weeks.append(first(root, args))
         for k in range(1, count + 1):
             if not walk.forward():

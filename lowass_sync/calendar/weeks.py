@@ -15,6 +15,7 @@ from lowass_sync.uia.tree import Node
 
 PREVIOUS_PREFIXES = ("prejit na predchozi tyden", "go to previous week")  # folded: lower case, no diacritics
 NEXT_PREFIXES = ("prejit na dalsi tyden", "go to next week")
+TODAY_PREFIXES = ("prejit na dnesni den", "go to today")
 RANGE_END = re.compile(rf"[\u2013\u2014-]\s*{DATE_TEXT}")  # a dash, then the end date 'D. month YYYY'
 WEEK = timedelta(days=7)
 
@@ -23,6 +24,11 @@ def range_end(text: str) -> date | None:
     """End date of a range text ('07. – 13. prosinec 2026', '30. listopad – 06. prosinec 2026'); None when there is none."""
     found = list(RANGE_END.finditer(fold(text)))
     return parse_date(*found[-1].groups()) if found else None
+
+
+def button_range(name: str) -> str:
+    """The date range after the colon of a navigation button name (no event titles are in it); the whole name without a colon."""
+    return name.split(":", 1)[-1].strip()
 
 
 def nav_node(nodes: list[Node], prefixes: tuple[str, ...]) -> Node | None:

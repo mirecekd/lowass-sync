@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 from collections.abc import Iterator
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from lowass_sync.uia.tree import WindowInfo, flags_text
 
@@ -34,6 +34,19 @@ def process_get_path(pid: int) -> str:
         return buf.value
     finally:
         kernel32.CloseHandle(handle)
+
+
+def foreground_process() -> str:
+    """Image name of the process that owns the foreground window ('' on any failure and outside Windows). No titles."""
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]  # Windows only
+        hwnd = user32.GetForegroundWindow()
+        pid = ctypes.c_ulong()
+        if not hwnd or not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
+            return ""
+        return PureWindowsPath(process_get_path(pid.value)).name
+    except Exception:  # noqa: BLE001 - diagnostics only, never break the run
+        return ""
 
 
 def announce_screen_reader(on: bool = True) -> None:
