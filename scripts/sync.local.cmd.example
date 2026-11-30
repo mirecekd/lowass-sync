@@ -2,3 +2,5 @@ rem scripts\sync.local.cmd.example - copy to sync.local.cmd (git-ignored) and fi
 set "GCAL_CALENDAR=your-calendar-id@group.calendar.google.com"
 rem regex matched against the event title; events that match are not mirrored
 set "EXCLUDE=^(Placeholder one|Placeholder two)$"
+rem how many following weeks to mirror besides the visible one (0 = only the visible week; navigation is experimental)
+rem set "WEEKS=0"
