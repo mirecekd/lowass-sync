@@ -28,7 +28,7 @@ def _build_service(key_file: str | None, oauth_client: str | None, token_file: s
         from googleapiclient.discovery import build
     except ImportError:
         raise SystemExit("Google libraries are missing: pip install google-api-python-client google-auth google-auth-oauthlib") from None
-    if oauth_client:
+    if oauth_client or not key_file:  # no key file: the cached OAuth token alone
         credentials = credentials_from_oauth(oauth_client, token_file or str(default_token_path()))
     else:
         credentials = Credentials.from_service_account_file(key_file, scopes=SCOPES)

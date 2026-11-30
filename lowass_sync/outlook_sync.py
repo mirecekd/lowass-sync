@@ -14,6 +14,7 @@ import argparse
 import re
 import sys
 from datetime import date
+from pathlib import Path
 
 from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
@@ -48,12 +49,14 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     args = ap.parse_args(argv)
     if args.gcal_key and args.gcal_oauth:
         ap.error("--gcal-key and --gcal-oauth are alternatives: give only one")
+    cached_token = not args.gcal_key and Path(args.gcal_token).exists()  # the token holds the client id, no client secret needed
+    has_auth = bool(args.gcal_key or args.gcal_oauth or cached_token)
     if args.gcal_list:
-        if not (args.gcal_key or args.gcal_oauth):
-            ap.error("--gcal-list needs --gcal-oauth or --gcal-key")
+        if not has_auth:
+            ap.error("--gcal-list needs --gcal-oauth, --gcal-key or a cached token (--gcal-token)")
         return args
-    if args.gcal_calendar and not (args.gcal_key or args.gcal_oauth):
-        ap.error("--gcal-calendar needs --gcal-oauth or --gcal-key")
+    if args.gcal_calendar and not has_auth:
+        ap.error("--gcal-calendar needs --gcal-oauth or --gcal-key (no cached token found)")
     if (args.gcal_key or args.gcal_oauth) and not args.gcal_calendar:
         ap.error("--gcal-oauth and --gcal-key need --gcal-calendar")
     if not args.gcal_calendar and not args.out:

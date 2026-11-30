@@ -101,3 +101,17 @@ def test_sync_google_refuses_without_events():
     args = outlook_sync.parse(["--gcal-calendar", "cal-id", "--gcal-key", "fake-key.json"])
     with pytest.raises(SystemExit, match="no events"):
         outlook_sync.sync_google([], args)
+
+
+def test_cached_token_replaces_client_secret(tmp_path):
+    token = tmp_path / "token.json"
+    token.write_text("{}", encoding="utf-8")
+    args = outlook_sync.parse(["--gcal-calendar", "cal@group", "--gcal-token", str(token), "--dry-run"])
+    assert args.gcal_oauth is None and args.gcal_calendar == "cal@group"
+
+
+def test_no_token_and_no_secret_is_refused(tmp_path):
+    import pytest
+
+    with pytest.raises(SystemExit):
+        outlook_sync.parse(["--gcal-calendar", "cal@group", "--gcal-token", str(tmp_path / "missing.json")])

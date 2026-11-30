@@ -28,7 +28,7 @@ def _write_token(token_file: str, text: str) -> None:
         path.chmod(0o600)
 
 
-def credentials_from_oauth(client_secret_file: str, token_file: str) -> Any:
+def credentials_from_oauth(client_secret_file: str | None, token_file: str) -> Any:
     """Returns valid user credentials: cached token, refreshed token, or a new browser consent (written to token_file)."""
     try:
         from google.auth.exceptions import RefreshError
@@ -49,6 +49,8 @@ def credentials_from_oauth(client_secret_file: str, token_file: str) -> Any:
                 "OAuth consent screen is In production: tokens of apps in Testing expire after 7 days."
             ) from None
     else:
+        if not client_secret_file:
+            raise SystemExit(f"no usable token in {token_file}: give --gcal-oauth client_secret.json to sign in")
         flow = InstalledAppFlow.from_client_secrets_file(client_secret_file, SCOPES)
         credentials = flow.run_local_server(port=0)
     _write_token(token_file, credentials.to_json())
