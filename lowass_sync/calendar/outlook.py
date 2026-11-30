@@ -24,7 +24,7 @@ def is_event_button(node: Node, ancestors: list[Node]) -> bool:
     if node.control_type != "Button" or EVENT_CLASS_PART not in node.class_name:
         return False
     in_box = any(RESIZE_BOX_CLASS in a.class_name.lower() for a in ancestors)
-    in_container = any(SCROLL_CONTAINER in (a.name.lower(), a.automation_id.lower()) for a in ancestors)
+    in_container = any(SCROLL_CONTAINER in f"{a.name} {a.automation_id} {a.class_name}".lower() for a in ancestors)
     return in_box and in_container
 
 

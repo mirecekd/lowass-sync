@@ -175,4 +175,23 @@ def test_filter_day():
 def test_status_with_parentheses_is_not_organizer():
     from lowass_sync.calendar.outlook_name import parse_name
     event = parse_name("Porada, 9:00 do 9:30, úterý, 24. listopadu 2026, Od: Jan Fakeovy, Zaneprázdněn(ý)")
+    assert event is not None
     assert event.organizer == "Jan Fakeovy" and event.status == "busy"
+
+
+def test_nominative_month_and_container_in_class():
+    from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
+    from lowass_sync.uia.tree import Node
+
+    def n(ct, name="", cls="", depth=0):
+        return Node(ct, name, "", cls, (0, 0, 1, 1), "p", depth, "enabled")
+
+    nodes = [n("Group", cls="inDayScrollContainer sxatu customScrollBar"), n("Group", cls="O05RF calendar-SelectionStyles-resizeBoxParen", depth=1),
+             n("Button", "Fake, 9:45 do 10:00, Pondělí, 30. listopad 2026, Schůzka Microsoft Teams, Od: Jan Fakeovy, Busy, Opakovaná událost",
+               "root-246 LqGse content-249", depth=2),
+             n("DataGrid", "listopad 2026, Vybrané datum 30. listopad 2026, Dnešní datum: 30. listopad 2026")]
+    events = parse_events(nodes)
+    assert len(events) == 1 and events[0].teams and events[0].recurring and events[0].organizer == "Jan Fakeovy"
+    day = today_from_nodes(nodes)
+    assert day is not None
+    assert day.month == 11 and len(filter_day(events, day)) == 1

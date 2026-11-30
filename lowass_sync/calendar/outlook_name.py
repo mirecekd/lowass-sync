@@ -16,6 +16,9 @@ from lowass_sync.calendar.model import Event
 MONTHS = {
     "ledna": 1, "unora": 2, "brezna": 3, "dubna": 4, "kvetna": 5, "cervna": 6,
     "cervence": 7, "srpna": 8, "zari": 9, "rijna": 10, "listopadu": 11, "prosince": 12,
+    # the UI also prints the nominative: "30. listopad 2026"
+    "leden": 1, "unor": 2, "brezen": 3, "duben": 4, "kveten": 5, "cerven": 6,
+    "cervenec": 7, "srpen": 8, "rijen": 10, "listopad": 11, "prosinec": 12,
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
     "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
 }
