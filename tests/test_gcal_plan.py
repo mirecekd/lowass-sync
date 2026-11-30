@@ -143,3 +143,20 @@ def test_other_timezone_remote_is_patched():
     remote["start"] = {"dateTime": "2026-11-10T09:00:00+00:00", "timeZone": "UTC"}
     plan = make_plan([event], [remote], WINDOW)
     assert [gid for gid, _ in plan.patch] == ["g1"]
+
+
+def test_remote_without_default_fields_is_unchanged():
+    # Google leaves out transparency=opaque and returns an offset-form start
+    from datetime import date, datetime
+
+    from lowass_sync.calendar.model import Event
+    from lowass_sync.gcal.plan import event_body, make_plan
+
+    event = Event(title="Fake sync", start=datetime(2026, 11, 30, 9, 45), end=datetime(2026, 11, 30, 10, 0))
+    remote = event_body(event)
+    del remote["transparency"]
+    remote["id"] = "abc"
+    remote["start"] = {"dateTime": "2026-11-30T09:45:00+01:00", "timeZone": "Europe/Prague"}
+    remote["end"] = {"dateTime": "2026-11-30T10:00:00+01:00", "timeZone": "Europe/Prague"}
+    plan = make_plan([event], [remote], (date(2026, 11, 30), date(2026, 11, 30)))
+    assert plan.unchanged == 1 and not plan.patch and not plan.insert

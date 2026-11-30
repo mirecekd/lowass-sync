@@ -9,6 +9,7 @@ from lowass_sync.calendar.ics import PRAGUE_TZID, event_uid
 from lowass_sync.calendar.model import Event
 
 _WALL_CLOCK_LENGTH = len("YYYY-MM-DDTHH:MM:SS")
+_API_DEFAULTS = {"transparency": "opaque", "status": "confirmed"}  # Google omits a field that has its default value
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,7 @@ def _moment(value: dict) -> tuple[str, str]:
 
 def _same_content(body: dict, remote: dict) -> bool:
     for key in ("summary", "location", "description", "transparency", "status"):
-        if body.get(key, "") != remote.get(key, ""):
+        if body.get(key, _API_DEFAULTS.get(key, "")) != remote.get(key, _API_DEFAULTS.get(key, "")):
             return False
     return all(_moment(body[key]) == _moment(remote.get(key, {})) for key in ("start", "end"))
 
