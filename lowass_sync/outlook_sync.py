@@ -3,16 +3,21 @@
 
 Usage (Windows): python -m lowass_sync.outlook_sync --out today.ics [--date YYYY-MM-DD] [--all]
 Outlook must show the calendar (week or day view) of the wanted day.
+Google: python -m lowass_sync.outlook_sync --gcal-calendar ID --gcal-key key.json [--dry-run] [--exclude REGEX]
+syncs every visible event to the Google calendar (events of this tool only; --max-delete N guards against mass deletes).
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import date
 
 from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
+from lowass_sync.calendar.model import Event
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
+from lowass_sync.gcal.run import sync_to_google
 from lowass_sync.uia.pywinauto_reader import announce_screen_reader
 from lowass_sync.uia.session import settled_snapshot
 from lowass_sync.uia_probe import choose
@@ -20,7 +25,13 @@ from lowass_sync.uia_probe import choose
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True, metavar="FILE", help="the .ics file to write")
+    ap.add_argument("--out", metavar="FILE", help="the .ics file to write (required without --gcal-calendar)")
+    ap.add_argument("--gcal-calendar", metavar="ID", help="Google calendar id to sync to (needs --gcal-key)")
+    ap.add_argument("--gcal-key", metavar="FILE", help="service account key file of Google (needs --gcal-calendar)")
+    ap.add_argument("--exclude", type=lambda text: re.compile(text, re.IGNORECASE), metavar="REGEX",
+                    help="drop events whose title matches (case-insensitive search); applies to .ics and Google")
+    ap.add_argument("--dry-run", action="store_true", help="Google: show what would change, write nothing")
+    ap.add_argument("--max-delete", type=int, default=10, metavar="N", help="Google: refuse to delete more than N events")
     ap.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD", help="day to export (default: today as Outlook shows it)")
     ap.add_argument("--all", action="store_true", help="export every visible day instead of one")
     ap.add_argument("--process", default="olk.exe", help="executable of the app")
@@ -29,10 +40,30 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
     ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
     args = ap.parse_args(argv)
+    if bool(args.gcal_calendar) != bool(args.gcal_key):
+        ap.error("--gcal-calendar and --gcal-key must be given together")
+    if not args.gcal_calendar and not args.out:
+        ap.error("--out is required without --gcal-calendar")
     # fields the shared window chooser and snapshot expect
     args.list_windows, args.pid = False, None
     args.depth, args.max_elements, args.enable_accessibility = 40, 20000, True
     return args
+
+
+def drop_excluded(events: list[Event], pattern: re.Pattern[str] | None) -> list[Event]:
+    return events if pattern is None else [e for e in events if not pattern.search(e.title)]
+
+
+def sync_google(events: list[Event], args: argparse.Namespace) -> None:
+    if not events:
+        raise SystemExit("no events were parsed; refusing to sync (would delete everything). Is the calendar visible?")
+    window = (min(e.start.date() for e in events), max(e.start.date() for e in events))
+    wanted = [e for e in drop_excluded(events, args.exclude) if not e.declined]
+    print(f"{len(wanted)} of {len(events)} event(s) wanted for {window[0]}..{window[1]}")
+    print(sync_to_google(wanted, window, args))
+    if args.list:
+        for e in wanted:
+            print(f"  {e.start:%Y-%m-%d %H:%M}-{e.end:%H:%M} {e.title}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(diagnose(nodes)))
         return 0
     events = parse_events(nodes)
+    if args.gcal_calendar:
+        sync_google(events, args)
+        return 0
+    events = drop_excluded(events, args.exclude)
     day = args.date or today_from_nodes(nodes)
     if not args.all:
         if day is None:

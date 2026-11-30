@@ -9,5 +9,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+launcher/winmcp.env
+launcher/.token
 outlook*.txt
 dump*.txt
+*-key.json
+service-account*.json
+client_secret*.json
