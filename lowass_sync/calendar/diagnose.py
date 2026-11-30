@@ -11,6 +11,8 @@ from lowass_sync.uia.tree import Node
 
 TIME_NAME = re.compile(r", \d{1,2}:\d{2} \S+ \d{1,2}:\d{2},")
 SAMPLES = 4
+NAV_TEXT = re.compile(r"tyd|dalsi|predchoz|dnes|today|next|prev|week|mesic|month|zobrazeni|view")
+NAV_LIMIT = 30
 
 
 def mask_name(name: str) -> str:
@@ -55,4 +57,14 @@ def diagnose(nodes: list[Node]) -> list[str]:
         folded = fold(node.name)
         if "dnes" in folded or "today" in folded:
             out.append(f"today?: {node.control_type} class='{node.class_name[:40]}' name='{node.name[:100]}'")
+    out.append("navigation candidates (controls that are not events):")
+    shown_nav = 0
+    for node in nodes:
+        if shown_nav >= NAV_LIMIT:
+            break
+        if TIME_NAME.search(node.name) or "content-" in node.class_name or not node.name:
+            continue
+        if node.control_type in ("Button", "MenuItem", "Text", "TabItem", "SplitButton") and NAV_TEXT.search(fold(node.name)):
+            shown_nav += 1
+            out.append(f"nav: {node.control_type} id='{node.automation_id[:20]}' class='{node.class_name[:30]}' name='{node.name[:90]}'")
     return out
