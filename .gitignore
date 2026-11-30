@@ -18,3 +18,4 @@ service-account*.json
 client_secret*.json
 gcal-token*.json
 token*.json
+scripts/sync.local.cmd

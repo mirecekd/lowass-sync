@@ -56,6 +56,20 @@ python -m lowass_sync.uia_probe --process olk.exe --dump --enable-accessibility 
 - Other actions: `--list-windows`, `--find TEXT`, `--watch SECONDS`, `--pid N`, `--window REGEX`; defaults `--depth 40`, `--max-elements 20000`.
 - Read the dump with `Get-Content outlook.txt -Encoding utf8` (the PowerShell `type` shows UTF-8 wrongly).
 
+### Sync to Google Calendar (Windows)
+
+```bash
+python -m lowass_sync.outlook_sync --gcal-oauth client_secret.json --gcal-list   # first sign-in, prints calendar ids
+copy scripts\sync.local.cmd.example scripts\sync.local.cmd                      # fill in the calendar id and the --exclude regex
+scripts\run-sync.cmd --dry-run                                                   # shows what would change, writes nothing
+scripts\run-sync.cmd
+```
+
+- Only events carrying the `lowass` marker are ever changed or deleted; your own events in the calendar stay untouched.
+- Declined events and titles matching `EXCLUDE` are not mirrored. An empty Outlook tree (window minimised) or too many deletes stop the run.
+- For a schedule use Task Scheduler with `wscript.exe scripts\run-sync-hidden.vbs`: no console window, so the focus of the active window is not stolen. Log: `data\sync.log`.
+- The Outlook window must be open and not minimised.
+
 ## 🔒 Privacy
 
 A dump contains the visible texts, including meeting titles and names of people. Never commit it, never share it unredacted. `outlook*.txt`, `dump*.txt`, `*.ics`, `*.log` and `data/` are gitignored; tests use made-up data only.

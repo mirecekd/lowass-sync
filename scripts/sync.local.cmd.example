@@ -1,0 +1,4 @@
+rem scripts\sync.local.cmd.example - copy to sync.local.cmd (git-ignored) and fill in
+set "GCAL_CALENDAR=your-calendar-id@group.calendar.google.com"
+rem regex matched against the event title; events that match are not mirrored
+set "EXCLUDE=^(Placeholder one|Placeholder two)$"
