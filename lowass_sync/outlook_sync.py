@@ -13,6 +13,7 @@ from datetime import date
 from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
+from lowass_sync.uia.pywinauto_reader import announce_screen_reader
 from lowass_sync.uia.session import settled_snapshot
 from lowass_sync.uia_probe import choose
 
@@ -37,7 +38,11 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     root = choose(args)
-    nodes, truncated = settled_snapshot(root, args)
+    announce_screen_reader(True)
+    try:
+        nodes, truncated = settled_snapshot(root, args)
+    finally:
+        announce_screen_reader(False)
     if truncated:
         print("warning: the tree was cut at the element cap; some events may be missing")
     if args.diag:

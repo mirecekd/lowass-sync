@@ -33,6 +33,16 @@ def process_get_path(pid: int) -> str:
         kernel32.CloseHandle(handle)
 
 
+def announce_screen_reader(on: bool = True) -> None:
+    """Tells Windows that a screen reader runs (what Narrator does): Chromium/WebView2 then exposes its UI Automation tree.
+    Session only (no SPIF_UPDATEINIFILE). Windows only; no-op elsewhere."""
+    import ctypes
+
+    windll = getattr(ctypes, "windll", None)
+    if windll is not None:
+        windll.user32.SystemParametersInfoW(0x0047, int(on), None, 0x2)  # SPI_SETSCREENREADER, SPIF_SENDCHANGE
+
+
 def top_windows() -> list[tuple[WindowInfo, object]]:
     top = desktop()  # first: a missing pywinauto must give the install hint
     processes: dict[int, str] = {}
