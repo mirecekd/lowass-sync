@@ -10,7 +10,7 @@ if not exist "%~dp0sync.local.cmd" (
 call "%~dp0sync.local.cmd"
 if not exist "%ROOT%\data" mkdir "%ROOT%\data"
 cd /d "%ROOT%"
-.venv\Scripts\python.exe -m lowass_sync.outlook_sync --gcal-calendar "%GCAL_CALENDAR%" --exclude "%EXCLUDE%" --restore-minimized %* > data\sync.log 2>&1
+.venv\Scripts\python.exe -m lowass_sync.outlook_sync --gcal-calendar "%GCAL_CALENDAR%" --exclude "%EXCLUDE%" --restore-minimized --weeks 4 %* > data\sync.log 2>&1
 set "RC=%errorlevel%"
 set "WHY="
 if not "%RC%"=="0" set /p WHY=<data\sync.log
