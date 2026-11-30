@@ -64,7 +64,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--gcal-calendar needs --gcal-oauth or --gcal-key (no cached token found)")
     if (args.gcal_key or args.gcal_oauth) and not args.gcal_calendar:
         ap.error("--gcal-oauth and --gcal-key need --gcal-calendar")
-    if not args.gcal_calendar and not args.out:
+    if not args.gcal_calendar and not args.out and not args.diag:
         ap.error("--out is required without --gcal-calendar")
     # fields the shared window chooser and snapshot expect
     args.list_windows, args.pid = False, None

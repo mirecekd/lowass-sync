@@ -126,3 +126,7 @@ def test_restored_if_minimized_is_a_noop_without_windows():
 
 def test_restore_minimized_option():
     assert outlook_sync.parse(["--out", "x.ics", "--restore-minimized"]).restore_minimized is True
+
+
+def test_diag_needs_no_out():
+    assert outlook_sync.parse(["--diag"]).diag is True
