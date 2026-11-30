@@ -28,6 +28,12 @@ def mask_name(name: str) -> str:
     return "TITLE" + rest
 
 
+def mask_all_day(name: str) -> str:
+    """Name with the title replaced: keeps only what follows the first comma (dates, state words)."""
+    _head, sep, tail = name.partition(", ")
+    return f"TITLE{sep}{tail}" if sep else f"TITLE(len={len(name)})"
+
+
 def chain(ancestors: list[Node]) -> str:
     return " > ".join(f"{a.control_type}[{a.class_name[:45]}|{a.automation_id[:30]}|{a.name[:25] if a.control_type == 'Group' and len(a.name) < 25 else ''}]"
                       for a in ancestors[-8:])
@@ -57,6 +63,16 @@ def diagnose(nodes: list[Node]) -> list[str]:
         folded = fold(node.name)
         if "dnes" in folded or "today" in folded:
             out.append(f"today?: {node.control_type} class='{node.class_name[:40]}' name='{node.name[:100]}'")
+    out.append("event-like buttons without a time (all-day candidates), shape only:")
+    seen = 0
+    ancestors = []
+    for node in nodes:
+        del ancestors[node.depth:]
+        in_grid = any("indayscrollcontainer" in f"{a.name} {a.automation_id} {a.class_name}".lower() for a in ancestors)
+        ancestors.append(node)
+        if node.control_type == "Button" and "content-" in node.class_name and not TIME_NAME.search(node.name) and seen < SAMPLES:
+            seen += 1
+            out.append(f"allday?: class='{node.class_name[:50]}' in_day_grid={in_grid} name_shape={mask_all_day(node.name)}")
     out.append("navigation candidates (controls that are not events):")
     shown_nav = 0
     for node in nodes:
