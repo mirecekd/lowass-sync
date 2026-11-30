@@ -2,7 +2,7 @@
 """Reads the calendar of the new Outlook (olk.exe) through UI Automation and writes the events of a day as an .ics file.
 
 Usage (Windows): python -m lowass_sync.outlook_sync --out today.ics [--date YYYY-MM-DD] [--all]
-Outlook must show the calendar (week or day view) of the wanted day.
+Outlook must show the calendar (week or day view) of the wanted day. --weeks N also reads the next N weeks (buttons, no mouse).
 Google: python -m lowass_sync.outlook_sync --gcal-calendar ID (--gcal-oauth client_secret.json | --gcal-key key.json) [--dry-run] [--exclude REGEX]
 syncs every visible event to the Google calendar (events of this tool only; --max-delete N guards against mass deletes).
 --gcal-oauth signs in as the owner of a personal Gmail account (token cached in --gcal-token); --gcal-key uses a service account.
@@ -16,18 +16,20 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
 from lowass_sync.calendar.model import Event
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
+from lowass_sync.calendar.weeks import diag_lines, sync_window
 from lowass_sync.gcal.auth import default_token_path
 from lowass_sync.gcal.run import list_google_calendars, sync_to_google
+from lowass_sync.uia.navigate import read_weeks
 from lowass_sync.uia.pywinauto_reader import (
     announce_screen_reader,
     restored_if_minimized,
 )
-from lowass_sync.uia.session import settled_snapshot
 from lowass_sync.uia_probe import choose
+
+MAX_WEEKS = 8
 
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
@@ -44,6 +46,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--max-delete", type=int, default=10, metavar="N", help="Google: refuse to delete more than N events")
     ap.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD", help="day to export (default: today as Outlook shows it)")
     ap.add_argument("--all", action="store_true", help="export every visible day instead of one")
+    ap.add_argument("--weeks", type=int, default=0, metavar="N", help="also read the next N weeks (0..8), then go back to this week")
     ap.add_argument("--process", default="olk.exe", help="executable of the app")
     ap.add_argument("--window", default=None, metavar="REGEX")
     ap.add_argument("--tzid", default="Europe/Prague")
@@ -52,6 +55,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
     ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
     args = ap.parse_args(argv)
+    if not 0 <= args.weeks <= MAX_WEEKS:
+        ap.error(f"--weeks must be between 0 and {MAX_WEEKS}")
     if args.gcal_key and args.gcal_oauth:
         ap.error("--gcal-key and --gcal-oauth are alternatives: give only one")
     cached_token = not args.gcal_key and Path(args.gcal_token).exists()  # the token holds the client id, no client secret needed
@@ -76,10 +81,10 @@ def drop_excluded(events: list[Event], pattern: re.Pattern[str] | None) -> list[
     return events if pattern is None else [e for e in events if not pattern.search(e.title)]
 
 
-def sync_google(events: list[Event], args: argparse.Namespace) -> None:
+def sync_google(events: list[Event], args: argparse.Namespace, window: tuple[date, date] | None = None) -> None:
     if not events:
         raise SystemExit("no events were parsed; refusing to sync (would delete everything). Is the calendar visible?")
-    window = (min(e.start.date() for e in events), max(e.start.date() for e in events))
+    window = window or (min(e.start.date() for e in events), max(e.start.date() for e in events))
     wanted = [e for e in drop_excluded(events, args.exclude) if not e.declined]
     print(f"{len(wanted)} of {len(events)} event(s) wanted for {window[0]}..{window[1]}")
     print(sync_to_google(wanted, window, args))
@@ -99,17 +104,19 @@ def main(argv: list[str] | None = None) -> int:
         with restored_if_minimized(int(getattr(root, "handle", 0) or 0), args.restore_minimized) as restored:
             if restored:
                 print("the window was minimised: shown in the background for the read")
-            nodes, truncated = settled_snapshot(root, args)
+            snapshots = read_weeks(root, args, args.weeks)
     finally:
         announce_screen_reader(False)
-    if truncated:
+    nodes = snapshots[0][0]
+    if any(truncated for _, truncated in snapshots):
         print("warning: the tree was cut at the element cap; some events may be missing")
     if args.diag:
-        print("\n".join(diagnose(nodes)))
+        print("\n".join(diag_lines(snapshots, args.weeks)))
         return 0
-    events = parse_events(nodes)
+    per_week = [(week_nodes, parse_events(week_nodes)) for week_nodes, _ in snapshots]
+    events = [e for _, week_events in per_week for e in week_events]
     if args.gcal_calendar:
-        sync_google(events, args)
+        sync_google(events, args, sync_window(per_week) if args.weeks else None)
         return 0
     events = drop_excluded(events, args.exclude)
     day = args.date or today_from_nodes(nodes)

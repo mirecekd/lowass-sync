@@ -130,3 +130,22 @@ def test_restore_minimized_option():
 
 def test_diag_needs_no_out():
     assert outlook_sync.parse(["--diag"]).diag is True
+
+
+def test_weeks_default_is_zero_and_accepts_the_range():
+    assert outlook_sync.parse(["--out", "x.ics"]).weeks == 0
+    assert outlook_sync.parse(["--out", "x.ics", "--weeks", "8"]).weeks == 8
+
+
+@pytest.mark.parametrize("value", ["9", "-1"])
+def test_weeks_outside_range_is_refused(value):
+    with pytest.raises(SystemExit):
+        outlook_sync.parse(["--out", "x.ics", "--weeks", value])
+
+
+def test_sync_google_uses_the_given_window(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(outlook_sync, "sync_to_google", lambda events, window, args: seen.setdefault("window", window))
+    args = outlook_sync.parse(["--gcal-calendar", "cal-id", "--gcal-key", "fake-key.json"])
+    outlook_sync.sync_google([fake_event("Fake review", day=24)], args, (date(2026, 11, 23), date(2026, 12, 6)))
+    assert seen["window"] == (date(2026, 11, 23), date(2026, 12, 6))
