@@ -10,6 +10,7 @@ import argparse
 import sys
 from datetime import date
 
+from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
 from lowass_sync.uia.session import settled_snapshot
@@ -24,6 +25,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--process", default="olk.exe", help="executable of the app")
     ap.add_argument("--window", default=None, metavar="REGEX")
     ap.add_argument("--tzid", default="Europe/Prague")
+    ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
     ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
     args = ap.parse_args(argv)
     # fields the shared window chooser and snapshot expect
@@ -38,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     nodes, truncated = settled_snapshot(root, args)
     if truncated:
         print("warning: the tree was cut at the element cap; some events may be missing")
+    if args.diag:
+        print("\n".join(diagnose(nodes)))
+        return 0
     events = parse_events(nodes)
     day = args.date or today_from_nodes(nodes)
     if not args.all:
