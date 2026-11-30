@@ -67,7 +67,7 @@ scripts\run-sync.cmd
 
 - Only events carrying the `lowass` marker are ever changed or deleted; your own events in the calendar stay untouched.
 - Declined events and titles matching `EXCLUDE` are not mirrored. An empty Outlook tree (window minimised) or too many deletes stop the run.
-- Schedule (Mon-Fri, hourly 8:00-16:00, logged-on user only): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-task.ps1`. It runs `wscript.exe scripts\run-sync-hidden.vbs`: no console window, so the focus of the active window is not stolen. Log of the last run: `data\sync.log`.
+- Schedule (every day, hourly 8:00-16:00, logged-on user only): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-task.ps1`. It runs `wscript.exe scripts\run-sync-hidden.vbs`: no console window, so the focus of the active window is not stolen. Log of the last run: `data\sync.log`.
 - The Outlook window must be open and not minimised.
 
 ## 🔒 Privacy
