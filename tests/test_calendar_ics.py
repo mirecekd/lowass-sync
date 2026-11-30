@@ -48,7 +48,7 @@ def test_folding_czech_roundtrip():
     for physical in text.split("\r\n"):
         assert len(physical.encode("utf-8")) <= 75
     assert any(p.startswith(" ") for p in text.split("\r\n"))
-    summary = [x for x in lines_of(text) if x.startswith("SUMMARY:")][0]
+    summary = next(x for x in lines_of(text) if x.startswith("SUMMARY:"))
     assert summary == "SUMMARY:" + title
 
 
