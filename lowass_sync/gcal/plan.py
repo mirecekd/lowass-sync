@@ -41,8 +41,12 @@ def event_body(event: Event, tzid: str = PRAGUE_TZID) -> dict:
     description = _description(event)
     if description:
         body["description"] = description
-    body["start"] = {"dateTime": event.start.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": tzid}
-    body["end"] = {"dateTime": event.end.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": tzid}
+    if event.all_day:
+        body["start"] = {"date": event.start.strftime("%Y-%m-%d")}
+        body["end"] = {"date": event.end.strftime("%Y-%m-%d")}  # exclusive: the next day
+    else:
+        body["start"] = {"dateTime": event.start.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": tzid}
+        body["end"] = {"dateTime": event.end.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": tzid}
     body["transparency"] = "transparent" if event.status == "free" else "opaque"
     body["status"] = "tentative" if event.status == "tentative" else "confirmed"
     body["reminders"] = {"useDefault": False}  # no popups for mirrored meetings
@@ -50,9 +54,9 @@ def event_body(event: Event, tzid: str = PRAGUE_TZID) -> dict:
     return body
 
 
-def _moment(value: dict) -> tuple[str, str]:
-    """Wall-clock part (offset dropped) and zone of a Google start/end object."""
-    return value.get("dateTime", "")[:_WALL_CLOCK_LENGTH], value.get("timeZone", "")
+def _moment(value: dict) -> tuple[str, str, str]:
+    """Wall-clock part (offset dropped), zone and date (all-day form) of a Google start/end object."""
+    return value.get("dateTime", "")[:_WALL_CLOCK_LENGTH], value.get("timeZone", ""), value.get("date", "")
 
 
 def _same_content(body: dict, remote: dict) -> bool:

@@ -61,11 +61,17 @@ def fold_line(line: str) -> str:
 def event_uid(event: Event) -> str:
     """Stable (non-security) UID so re-importing updates the event instead of duplicating it."""
     key = f"{event.title}|{event.start.isoformat()}|{event.end.isoformat()}"
+    if event.all_day:
+        key += "|allday"  # timed events keep the original key: their UIDs already live in Google Calendar
     return hashlib.sha1(key.encode("utf-8"), usedforsecurity=False).hexdigest() + "@lowass-sync"
 
 
 def _local(moment: datetime) -> str:
     return moment.strftime("%Y%m%dT%H%M%S")
+
+
+def _date(moment: datetime) -> str:
+    return moment.strftime("%Y%m%d")
 
 
 def _description(event: Event) -> str:
@@ -78,12 +84,15 @@ def _description(event: Event) -> str:
 
 
 def _vevent(event: Event, tzid: str, stamp: str) -> list[str]:
+    if event.all_day:
+        when = [f"DTSTART;VALUE=DATE:{_date(event.start)}", f"DTEND;VALUE=DATE:{_date(event.end)}"]
+    else:
+        when = [f"DTSTART;TZID={tzid}:{_local(event.start)}", f"DTEND;TZID={tzid}:{_local(event.end)}"]
     lines = [
         "BEGIN:VEVENT",
         f"UID:{event_uid(event)}",
         f"DTSTAMP:{stamp}",
-        f"DTSTART;TZID={tzid}:{_local(event.start)}",
-        f"DTEND;TZID={tzid}:{_local(event.end)}",
+        *when,
         f"SUMMARY:{escape_text(event.title)}",
     ]
     if event.location:

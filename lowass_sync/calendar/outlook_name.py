@@ -2,6 +2,8 @@
 """Parsing of the accessible name of one Outlook calendar item (pure text, no UI Automation).
 
 Name: TITLE, H:MM do H:MM, Weekday, D. month YYYY[, location][, Od: ORGANIZER], Busy|Free|Tentative[, recurrence suffix].
+An all-day item has the words 'celodenní událost' (or 'all day event') instead of the time: TITLE, celodenní událost,
+Weekday, D. month YYYY, ... (the rest as above; the tail is parsed by outlook_name_tail).
 Titles, locations and organizers may contain commas, so the name is cut at the time/date anchor and the suffixes are
 taken from the end. Matching is case- and diacritics-insensitive (Czech UI, ASCII-folded and English words are accepted).
 """
@@ -12,6 +14,7 @@ import unicodedata
 from datetime import date, datetime, timedelta
 
 from lowass_sync.calendar.model import Event
+from lowass_sync.calendar.outlook_name_tail import parse_tail
 
 MONTHS = {
     "ledna": 1, "unora": 2, "brezna": 3, "dubna": 4, "kvetna": 5, "cervna": 6,
@@ -22,21 +25,12 @@ MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
     "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
 }
-STATUSES = {
-    "busy": "busy", "zaneprazdnen": "busy", "zaneprazdneny": "busy",
-    "zaneprazdnen(y)": "busy", "free": "free", "volny": "free",
-    "tentative": "tentative", "nezavazne": "tentative",
-    "predbezne": "tentative",
-}
-RECURRENCE_SUFFIXES = {
-    "opakovana udalost", "vyjimka opakovane zvlastni udalosti", "recurring event", "recurring event exception",
-}
 DECLINED_PREFIXES = ("odmitnuto: ", "declined: ")
 MONTH_WORDS = "|".join(sorted(MONTHS, key=len, reverse=True))
 DATE_TEXT = rf"(\d{{1,2}})\.? ({MONTH_WORDS}) (\d{{4}})"
 ANCHOR = re.compile(rf", (\d{{1,2}}):(\d{{2}}) (?:do|to|-) (\d{{1,2}}):(\d{{2}}), [^,]+, {DATE_TEXT}(?=,|$)")
-TEAMS_TEXT = "microsoft teams"
-ORGANIZER_PREFIX = "od: "
+# TODO: multi-day all-day format not seen yet; only the single-day form is matched, anything else stays unparsed.
+ALL_DAY_ANCHOR = re.compile(rf", (?:celodenni udalost|all[ -]day event), [^,]+, {DATE_TEXT}(?=,|$)")
 
 
 def fold(text: str) -> str:
@@ -65,38 +59,27 @@ def parse_name(name: str) -> Event | None:
         if folded.startswith(prefix):
             text, folded, declined = text[len(prefix):], folded[len(prefix):], True
             break
-    anchors = list(ANCHOR.finditer(folded))
-    if not anchors:
+    timed = list(ANCHOR.finditer(folded))
+    all_day = list(ALL_DAY_ANCHOR.finditer(folded))
+    if not timed and not all_day:
         return None
-    anchor = anchors[-1]  # a title can imitate the anchor, the real one is the last
-    day = parse_date(*anchor.group(5, 6, 7))
+    # a title can imitate an anchor, the real one is the last
+    anchor = max(timed[-1:] + all_day[-1:], key=lambda m: m.start())
+    is_all_day = anchor.re is ALL_DAY_ANCHOR
+    day = parse_date(*anchor.group(*((1, 2, 3) if is_all_day else (5, 6, 7))))
     if day is None:
         return None
-    try:
-        start = datetime.combine(day, datetime.min.time()).replace(hour=int(anchor.group(1)), minute=int(anchor.group(2)))
-        end = start.replace(hour=int(anchor.group(3)), minute=int(anchor.group(4)))
-    except ValueError:
-        return None
-    if end < start:
-        end += timedelta(days=1)  # an item running past midnight
+    start = datetime.combine(day, datetime.min.time())
+    if is_all_day:
+        end = start + timedelta(days=1)
+    else:
+        try:
+            start = start.replace(hour=int(anchor.group(1)), minute=int(anchor.group(2)))
+            end = start.replace(hour=int(anchor.group(3)), minute=int(anchor.group(4)))
+        except ValueError:
+            return None
+        if end < start:
+            end += timedelta(days=1)  # an item running past midnight
     segments = [s.strip() for s in text[anchor.end():].split(", ") if s.strip()]
-    folded_segments = [fold(s) for s in segments]
-    recurring = bool(folded_segments) and folded_segments[-1] in RECURRENCE_SUFFIXES
-    if recurring:
-        segments.pop()
-        folded_segments.pop()
-    status = "busy"
-    if folded_segments and folded_segments[-1] in STATUSES:
-        status = STATUSES[folded_segments[-1]]
-        segments.pop()
-        folded_segments.pop()
-    organizer = ""
-    for index, folded_segment in enumerate(folded_segments):
-        if folded_segment.startswith(ORGANIZER_PREFIX):  # a name like "Surname, Name" spans several segments
-            organizer = ", ".join(segments[index:])[len(ORGANIZER_PREFIX):].strip()
-            segments = segments[:index]
-            break
-    teams = any(TEAMS_TEXT in fold(s) for s in segments)
-    location = ", ".join(s for s in segments if TEAMS_TEXT not in fold(s))
-    return Event(title=text[: anchor.start()].strip(), start=start, end=end, location=location, organizer=organizer,
-                 status=status, declined=declined, teams=teams, recurring=recurring)
+    tail = parse_tail(segments, [fold(s) for s in segments])
+    return Event(title=text[: anchor.start()].strip(), start=start, end=end, declined=declined, all_day=is_all_day, **tail)

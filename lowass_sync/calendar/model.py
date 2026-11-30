@@ -10,10 +10,11 @@ from datetime import datetime
 class Event:
     title: str
     start: datetime  # naive local time (the UI shows local time)
-    end: datetime
+    end: datetime  # all-day: start is midnight of the day, end midnight of the next day
     location: str = ""
     organizer: str = ""
     status: str = "busy"  # busy | free | tentative
     declined: bool = False
     teams: bool = False
     recurring: bool = False
+    all_day: bool = False
