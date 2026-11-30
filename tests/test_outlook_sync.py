@@ -37,6 +37,42 @@ def test_parse_rejects_incomplete_options(argv):
         outlook_sync.parse(argv)
 
 
+@pytest.mark.parametrize("argv", [
+    ["--gcal-calendar", "cal-id", "--gcal-key", "fake-key.json", "--gcal-oauth", "fake-client.json"],
+    ["--gcal-calendar", "cal-id"],
+    ["--gcal-oauth", "fake-client.json"],
+    ["--gcal-list"],
+    ["--gcal-list", "--gcal-key", "fake-key.json", "--gcal-oauth", "fake-client.json"],
+])
+def test_parse_rejects_invalid_google_auth_combinations(argv):
+    with pytest.raises(SystemExit):
+        outlook_sync.parse(argv)
+
+
+def test_parse_oauth_sync_uses_default_token(tmp_path):
+    args = outlook_sync.parse(["--gcal-calendar", "cal-id", "--gcal-oauth", "fake-client.json"])
+    assert args.gcal_key is None and args.gcal_oauth == "fake-client.json"
+    assert args.gcal_token.endswith("gcal-token.json") and ".lowass-sync" in args.gcal_token
+    custom = str(tmp_path / "custom.json")
+    assert outlook_sync.parse(["--gcal-calendar", "c", "--gcal-oauth", "f", "--gcal-token", custom]).gcal_token == custom
+
+
+@pytest.mark.parametrize("auth_option", ["--gcal-oauth", "--gcal-key"])
+def test_parse_gcal_list_needs_only_one_auth_option(auth_option):
+    args = outlook_sync.parse(["--gcal-list", auth_option, "fake-file.json"])
+    assert args.gcal_list is True and args.gcal_calendar is None and args.out is None
+
+
+def test_gcal_list_prints_calendars_without_touching_outlook(monkeypatch, capsys):
+    def no_outlook(args):
+        raise AssertionError("Outlook must not be touched")
+
+    monkeypatch.setattr(outlook_sync, "choose", no_outlook)
+    monkeypatch.setattr(outlook_sync, "list_google_calendars", lambda args: ["id-1\tFake calendar"])
+    assert outlook_sync.main(["--gcal-list", "--gcal-oauth", "fake-client.json"]) == 0
+    assert capsys.readouterr().out == "id-1\tFake calendar\n"
+
+
 def test_drop_excluded_is_case_insensitive_search_on_title():
     events = [fake_event("Fake Lunch break"), fake_event("Fake review")]
     args = outlook_sync.parse(["--out", "x.ics", "--exclude", "^fake lunch"])

@@ -23,9 +23,18 @@ def apply_plan(cal: GCalendar, plan: SyncPlan, dry_run: bool = False) -> str:
     return counts
 
 
+def make_calendar(args: Any, calendar_id: str) -> GCalendar:
+    return GCalendar(calendar_id, key_file=args.gcal_key, oauth_client=args.gcal_oauth, token_file=args.gcal_token)
+
+
+def list_google_calendars(args: Any) -> list[str]:
+    """Lines "id<TAB>name" for every calendar the credentials can see."""
+    return [f"{cal_id}\t{name}" for cal_id, name in make_calendar(args, "primary").list_calendars()]
+
+
 def sync_to_google(events: list[Event], window: tuple[date, date], args: Any, cal: GCalendar | None = None) -> str:
     """events: the desired events (declined and excluded already dropped); window: the days that are managed."""
-    cal = cal or GCalendar(args.gcal_calendar, args.gcal_key)
+    cal = cal or make_calendar(args, args.gcal_calendar)
     remote = cal.list_managed(*window)
     try:
         plan = make_plan(events, remote, window, max_delete=args.max_delete, tzid=args.tzid)

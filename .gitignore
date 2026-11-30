@@ -16,3 +16,5 @@ dump*.txt
 *-key.json
 service-account*.json
 client_secret*.json
+gcal-token*.json
+token*.json

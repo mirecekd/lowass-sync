@@ -63,6 +63,9 @@ class FakeService:
     def events(self) -> FakeEvents:
         return self.fake_events
 
+    def calendarList(self) -> FakeEvents:
+        return self.fake_events
+
 
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
@@ -110,6 +113,24 @@ def test_missing_google_libraries_give_install_hint(monkeypatch):
     monkeypatch.setitem(sys.modules, "google.oauth2.service_account", None)
     with pytest.raises(SystemExit, match="pip install google-api-python-client google-auth"):
         GCalendar("cal-id", "unused-key.json")
+
+
+def test_list_calendars_follows_pagination():
+    pages = [{"items": [{"id": "a", "summary": "Fake one"}], "nextPageToken": "t2"}, {"items": [{"id": "b"}]}]
+    cal, events = make_calendar(list=pages)
+    assert cal.list_calendars() == [("a", "Fake one"), ("b", "")]
+    assert [kwargs["pageToken"] for _, kwargs in events.log] == [None, "t2"]
+
+
+def test_oauth_client_builds_service_from_user_credentials(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setitem(sys.modules, "google.oauth2.service_account", type("M", (), {"Credentials": object}))
+    monkeypatch.setitem(sys.modules, "googleapiclient.discovery", type("M", (), {
+        "build": staticmethod(lambda *a, **kw: seen.update(credentials=kw["credentials"]) or FakeService())}))
+    monkeypatch.setattr(client_module, "credentials_from_oauth", lambda client, token: f"creds:{client}:{token}")
+    cache = str(tmp_path / "cache.json")
+    GCalendar("cal-id", oauth_client="fake-client.json", token_file=cache)
+    assert seen["credentials"] == f"creds:fake-client.json:{cache}"
 
 
 PLAN = SyncPlan(insert=[{"summary": "n1"}, {"summary": "n2"}], patch=[("e1", {"summary": "p"})], delete=["e2"], unchanged=4)

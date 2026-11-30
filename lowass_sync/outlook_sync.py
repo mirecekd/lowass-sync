@@ -3,8 +3,10 @@
 
 Usage (Windows): python -m lowass_sync.outlook_sync --out today.ics [--date YYYY-MM-DD] [--all]
 Outlook must show the calendar (week or day view) of the wanted day.
-Google: python -m lowass_sync.outlook_sync --gcal-calendar ID --gcal-key key.json [--dry-run] [--exclude REGEX]
+Google: python -m lowass_sync.outlook_sync --gcal-calendar ID (--gcal-oauth client_secret.json | --gcal-key key.json) [--dry-run] [--exclude REGEX]
 syncs every visible event to the Google calendar (events of this tool only; --max-delete N guards against mass deletes).
+--gcal-oauth signs in as the owner of a personal Gmail account (token cached in --gcal-token); --gcal-key uses a service account.
+python -m lowass_sync.outlook_sync --gcal-list (--gcal-oauth FILE | --gcal-key FILE) prints the calendar ids and names and exits.
 """
 from __future__ import annotations
 
@@ -17,7 +19,8 @@ from lowass_sync.calendar.diagnose import diagnose
 from lowass_sync.calendar.ics import write_ics
 from lowass_sync.calendar.model import Event
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
-from lowass_sync.gcal.run import sync_to_google
+from lowass_sync.gcal.auth import default_token_path
+from lowass_sync.gcal.run import list_google_calendars, sync_to_google
 from lowass_sync.uia.pywinauto_reader import announce_screen_reader
 from lowass_sync.uia.session import settled_snapshot
 from lowass_sync.uia_probe import choose
@@ -26,8 +29,11 @@ from lowass_sync.uia_probe import choose
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", metavar="FILE", help="the .ics file to write (required without --gcal-calendar)")
-    ap.add_argument("--gcal-calendar", metavar="ID", help="Google calendar id to sync to (needs --gcal-key)")
-    ap.add_argument("--gcal-key", metavar="FILE", help="service account key file of Google (needs --gcal-calendar)")
+    ap.add_argument("--gcal-calendar", metavar="ID", help="Google calendar id to sync to (needs --gcal-oauth or --gcal-key)")
+    ap.add_argument("--gcal-key", metavar="FILE", help="service account key file of Google (alternative to --gcal-oauth)")
+    ap.add_argument("--gcal-oauth", metavar="FILE", help="OAuth client secret JSON of Google (user sign-in; alternative to --gcal-key)")
+    ap.add_argument("--gcal-token", default=str(default_token_path()), metavar="FILE", help="Google: where the OAuth token is cached (default: %(default)s)")
+    ap.add_argument("--gcal-list", action="store_true", help="Google: print the calendar ids and names and exit (needs --gcal-oauth or --gcal-key)")
     ap.add_argument("--exclude", type=lambda text: re.compile(text, re.IGNORECASE), metavar="REGEX",
                     help="drop events whose title matches (case-insensitive search); applies to .ics and Google")
     ap.add_argument("--dry-run", action="store_true", help="Google: show what would change, write nothing")
@@ -40,8 +46,16 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
     ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
     args = ap.parse_args(argv)
-    if bool(args.gcal_calendar) != bool(args.gcal_key):
-        ap.error("--gcal-calendar and --gcal-key must be given together")
+    if args.gcal_key and args.gcal_oauth:
+        ap.error("--gcal-key and --gcal-oauth are alternatives: give only one")
+    if args.gcal_list:
+        if not (args.gcal_key or args.gcal_oauth):
+            ap.error("--gcal-list needs --gcal-oauth or --gcal-key")
+        return args
+    if args.gcal_calendar and not (args.gcal_key or args.gcal_oauth):
+        ap.error("--gcal-calendar needs --gcal-oauth or --gcal-key")
+    if (args.gcal_key or args.gcal_oauth) and not args.gcal_calendar:
+        ap.error("--gcal-oauth and --gcal-key need --gcal-calendar")
     if not args.gcal_calendar and not args.out:
         ap.error("--out is required without --gcal-calendar")
     # fields the shared window chooser and snapshot expect
@@ -68,6 +82,9 @@ def sync_google(events: list[Event], args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
+    if args.gcal_list:
+        print("\n".join(list_google_calendars(args)))
+        return 0
     root = choose(args)
     announce_screen_reader(True)
     try:
