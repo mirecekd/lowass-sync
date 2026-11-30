@@ -96,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     root = choose(args)
     announce_screen_reader(True)
     try:
-        with restored_if_minimized(root.handle, args.restore_minimized) as restored:
+        with restored_if_minimized(int(getattr(root, "handle", 0) or 0), args.restore_minimized) as restored:
             if restored:
                 print("the window was minimised: shown in the background for the read")
             nodes, truncated = settled_snapshot(root, args)
