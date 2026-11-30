@@ -2,6 +2,9 @@
 """Windows glue of the UIA probe: reads UI Automation elements through pywinauto (imported lazily, Windows only)."""
 from __future__ import annotations
 
+import contextlib
+import ctypes
+from collections.abc import Iterator
 from pathlib import Path
 
 from lowass_sync.uia.tree import WindowInfo, flags_text
@@ -36,11 +39,26 @@ def process_get_path(pid: int) -> str:
 def announce_screen_reader(on: bool = True) -> None:
     """Tells Windows that a screen reader runs (what Narrator does): Chromium/WebView2 then exposes its UI Automation tree.
     Session only (no SPIF_UPDATEINIFILE). Windows only; no-op elsewhere."""
-    import ctypes
-
     windll = getattr(ctypes, "windll", None)
     if windll is not None:
         windll.user32.SystemParametersInfoW(0x0047, int(on), None, 0x2)  # SPI_SETSCREENREADER, SPIF_SENDCHANGE
+
+
+@contextlib.contextmanager
+def restored_if_minimized(handle: int, enabled: bool = True) -> Iterator[bool]:
+    """A minimised WebView2 window exposes no UI Automation tree. While the block runs, such a window is shown without
+    activation (the focus stays where it is) and sent behind all other windows, then minimised again. Yields whether it did."""
+    windll = getattr(ctypes, "windll", None)
+    user32 = windll.user32 if windll is not None else None
+    if not (enabled and user32 and handle and user32.IsIconic(handle)):
+        yield False
+        return
+    user32.ShowWindow(handle, 4)  # SW_SHOWNOACTIVATE
+    user32.SetWindowPos(handle, 1, 0, 0, 0, 0, 0x13)  # HWND_BOTTOM, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    try:
+        yield True
+    finally:
+        user32.ShowWindow(handle, 7)  # SW_SHOWMINNOACTIVE
 
 
 def top_windows() -> list[tuple[WindowInfo, object]]:

@@ -115,3 +115,14 @@ def test_no_token_and_no_secret_is_refused(tmp_path):
 
     with pytest.raises(SystemExit):
         outlook_sync.parse(["--gcal-calendar", "cal@group", "--gcal-token", str(tmp_path / "missing.json")])
+
+
+def test_restored_if_minimized_is_a_noop_without_windows():
+    from lowass_sync.uia.pywinauto_reader import restored_if_minimized
+
+    with restored_if_minimized(123, True) as restored:
+        assert restored is False
+
+
+def test_restore_minimized_option():
+    assert outlook_sync.parse(["--out", "x.ics", "--restore-minimized"]).restore_minimized is True

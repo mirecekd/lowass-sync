@@ -22,7 +22,10 @@ from lowass_sync.calendar.model import Event
 from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_nodes
 from lowass_sync.gcal.auth import default_token_path
 from lowass_sync.gcal.run import list_google_calendars, sync_to_google
-from lowass_sync.uia.pywinauto_reader import announce_screen_reader
+from lowass_sync.uia.pywinauto_reader import (
+    announce_screen_reader,
+    restored_if_minimized,
+)
 from lowass_sync.uia.session import settled_snapshot
 from lowass_sync.uia_probe import choose
 
@@ -44,6 +47,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--process", default="olk.exe", help="executable of the app")
     ap.add_argument("--window", default=None, metavar="REGEX")
     ap.add_argument("--tzid", default="Europe/Prague")
+    ap.add_argument("--restore-minimized", action="store_true",
+                    help="show a minimised Outlook in the background (no focus change) for the read, then minimise it again")
     ap.add_argument("--diag", action="store_true", help="print the masked structure of the tree (no titles) and exit")
     ap.add_argument("--list", action="store_true", help="also print the exported events (titles are private: not for sharing)")
     args = ap.parse_args(argv)
@@ -91,7 +96,10 @@ def main(argv: list[str] | None = None) -> int:
     root = choose(args)
     announce_screen_reader(True)
     try:
-        nodes, truncated = settled_snapshot(root, args)
+        with restored_if_minimized(root.handle, args.restore_minimized) as restored:
+            if restored:
+                print("the window was minimised: shown in the background for the read")
+            nodes, truncated = settled_snapshot(root, args)
     finally:
         announce_screen_reader(False)
     if truncated:
