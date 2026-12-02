@@ -22,6 +22,7 @@ from lowass_sync.calendar.outlook import filter_day, parse_events, today_from_no
 from lowass_sync.calendar.weeks import diag_lines, sync_window
 from lowass_sync.gcal.auth import default_token_path
 from lowass_sync.gcal.run import list_google_calendars, sync_to_google
+from lowass_sync.uia.calendar_view import ensure_calendar_view
 from lowass_sync.uia.navigate import read_weeks
 from lowass_sync.uia.pywinauto_reader import (
     announce_screen_reader,
@@ -106,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
         with restored_if_minimized(int(getattr(root, "handle", 0) or 0), args.restore_minimized) as restored:
             if restored:
                 print("the window was minimised: shown in the background for the read")
+            if not args.diag and not ensure_calendar_view(root):
+                print("warning: cannot switch Outlook to the calendar")
             snapshots = read_weeks(root, args, args.weeks)
     finally:
         announce_screen_reader(False)

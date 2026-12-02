@@ -16,4 +16,6 @@ set "RC=%errorlevel%"
 set "WHY="
 if not "%RC%"=="0" set /p WHY=<data\sync.log
 echo %date% %time:~0,5% rc=%RC% %WHY% >> data\history.log
+rem toast on repeated failures (2nd in a row, then every 4th); never changes the exit code
+if not "%RC%"=="0" .venv\Scripts\python.exe -m lowass_sync.alert data\history.log
 exit /b %RC%
