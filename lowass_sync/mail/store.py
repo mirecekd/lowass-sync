@@ -21,15 +21,6 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
     subject, sender, body, tokenize = 'unicode61 remove_diacritics 2');
 """
-# snippet column 2 = body of messages_fts
-SEARCH_SQL = """
-SELECT m.uid, m.subject, m.sender, m.received,
-       snippet(messages_fts, 2, '[', ']', '...', 12) AS snippet
-FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid
-WHERE messages_fts MATCH ? ORDER BY rank LIMIT ?
-"""
-
-
 def fts_query(text: str) -> str:
     """Every whitespace-separated token as a quoted FTS5 string (implicit AND); '' when there is no token."""
     return " ".join('"' + token.replace('"', '""') + '"' for token in text.split())
@@ -87,7 +78,14 @@ class Store:
         match = fts_query(query)
         if not match:
             return []
-        return [dict(r) for r in self.db.execute(SEARCH_SQL, (match, limit))]
+        found = self.db.execute(
+            # snippet column 2 = body of messages_fts; only the two ? values come from the caller
+            "SELECT m.uid, m.subject, m.sender, m.received, snippet(messages_fts, 2, '[', ']', '...', 12) AS snippet "
+            "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid "
+            "WHERE messages_fts MATCH ? ORDER BY rank LIMIT ?",
+            (match, limit),
+        )
+        return [dict(r) for r in found]
 
     def counts(self) -> dict[str, int]:
         """{'rows': n, 'messages': n}"""
