@@ -70,6 +70,17 @@ scripts\run-sync.cmd
 - Schedule (every day, hourly 8:00-16:00, logged-on user only): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-task.ps1`. It runs `wscript.exe scripts\run-sync-hidden.vbs`: no console window, so the focus of the active window is not stolen. Log of the last run: `data\sync.log`.
 - The Outlook window must be open and not minimised.
 
+### Mail archive (Windows, searchable)
+
+```bash
+scripts\..venv\Scripts\python.exe -m lowass_sync.mail_sync --db data\mail.db                  # read-only: the message list (counts only on screen)
+.venv\Scripts\python.exe -m lowass_sync.mail_sync --db data\mail.db --read-bodies 5          # opt-in: opens up to 5 new messages, stores the body
+.venv\Scripts\python.exe -m lowass_sync.mail.mail_search --db data\mail.db "search words"    # SQLite FTS5, accent-insensitive
+```
+
+- Phase 1 only reads the visible list (about 20 rows). `--read-bodies` selects a row to show it in the reading pane and restores the previous selection; the state "read" of a message may change.
+- The archive stays local (`data/` is gitignored). Mail text never goes to the console or the logs.
+
 ## 🔒 Privacy
 
 A dump contains the visible texts, including meeting titles and names of people. Never commit it, never share it unredacted. `outlook*.txt`, `dump*.txt`, `*.ics`, `*.log` and `data/` are gitignored; tests use made-up data only.
