@@ -58,3 +58,10 @@ def test_empty_name():
     row = parse_row("id-9", "")
     assert row.text == "" and row.when == ""
     assert not (row.unread or row.attachments or row.external or row.answered)
+
+
+def test_live_unread_form_without_collapsed_prefix():
+    row = parse_row("id-6", "Nepřečtené Externí odesílatel Novak Jan Hello 18:32 Text")
+    assert (row.unread, row.external) == (True, True)
+    assert row.text == "Novak Jan Hello 18:32 Text"
+    assert row.when == "18:32"

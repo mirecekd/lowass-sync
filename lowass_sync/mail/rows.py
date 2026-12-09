@@ -16,6 +16,7 @@ STATE_WORDS = {
     "sbaleno": "",
     "collapsed": "",
     "neprecteno": "unread",
+    "neprectene": "unread",  # seen live: an unread row starts with "Nepřečtené", not with "Nepřečteno"
     "unread": "unread",
     "obsahuje prilohy": "attachments",
     "has attachments": "attachments",
