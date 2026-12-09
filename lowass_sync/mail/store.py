@@ -49,10 +49,13 @@ class Store:
         return {r[0] for r in self.db.execute("SELECT row_id FROM messages WHERE row_id != ''")}
 
     def add_row(self, row: MailRow) -> None:
-        """Remember a list row without body (phase 1). Idempotent by row_id."""
+        """Remember a list row without body (phase 1). One row per row_id; a repeat refreshes its state flags."""
         with self.db:
             self.db.execute(
-                "INSERT OR IGNORE INTO rows VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                # state flags change over time (unread -> read), so a repeated row refreshes them; seen_at keeps the first sight
+                "INSERT INTO rows VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(row_id) DO UPDATE SET "
+                "text = excluded.text, when_ = excluded.when_, unread = excluded.unread, attachments = excluded.attachments, "
+                "external = excluded.external, answered = excluded.answered",
                 (row.row_id, row.text, row.when, row.unread, row.attachments, row.external, row.answered, _now()),
             )
 

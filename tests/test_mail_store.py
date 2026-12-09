@@ -33,6 +33,14 @@ def test_known_row_ids_joins_rows_and_messages():
     assert store.known_row_ids() == {"listed", "read"}
 
 
+def test_repeated_row_refreshes_the_unread_flag():
+    store = Store(":memory:")
+    store.add_row(MailRow("r1", "x", unread=False))
+    store.add_row(MailRow("r1", "x", unread=True))
+    assert store.counts()["rows"] == 1
+    assert store.db.execute("SELECT unread FROM rows WHERE row_id = 'r1'").fetchone()[0] == 1
+
+
 def test_read_row_ids_only_rows_with_a_body():
     store = Store(":memory:")
     store.add_row(MailRow("listed", "x"))
