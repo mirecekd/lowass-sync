@@ -16,7 +16,6 @@ from lowass_sync.uia.session import snapshot
 
 LIST_NAMES = ("seznam zprav", "message list")  # folded name of the message list
 RAIL_NAMES = ("posta", "mail")  # folded name of the mail item in the left app bar
-ROW_PREFIXES = ("sbaleno", "collapsed")  # folded start of the name of a collapsed row
 
 
 def find_message_list(root, children: Callable, read: Callable, max_elements: int = MAX_ELEMENTS):
@@ -89,7 +88,7 @@ def ensure_mail_view(root, *, children: Callable = children_of, read: Callable =
 
 def row_elements(root, children: Callable = children_of, read: Callable = read_element,
                  max_elements: int = MAX_ELEMENTS) -> list[tuple[str, str, object]]:
-    """(automation id, name, element) of every collapsed ListItem under the message list, in list order. Rows without an
+    """(automation id, name, element) of every ListItem under the message list, in list order. Rows without an
     automation id are skipped. Empty when the list is missing."""
     message_list = find_message_list(root, children, read, max_elements)
     if message_list is None:
@@ -102,7 +101,7 @@ def row_elements(root, children: Callable = children_of, read: Callable = read_e
         if data["control_type"] != "ListItem":
             stack.extend(reversed(children(element)))
             continue
-        if data["automation_id"] and fold(data["name"]).startswith(ROW_PREFIXES):
+        if data["automation_id"]:  # live: not every row starts with "Sbaleno" (unread / external rows start with their state word or the sender)
             found.append((data["automation_id"], data["name"], element))
     return found
 

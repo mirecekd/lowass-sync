@@ -86,14 +86,14 @@ def test_false_when_the_mail_view_never_shows():
     assert run(calendar_window()) is False
 
 
-def test_list_rows_takes_collapsed_rows_with_ids_at_any_depth(monkeypatch):
+def test_list_rows_takes_rows_with_ids_at_any_depth(monkeypatch):
     monkeypatch.setattr(rows, "parse_row", fake_parse_row)
     nested = Fake("Group", "g", kids=[row("id-2", "Collapsed Bob Subject")])
     root = Fake("Window", "Pošta", kids=[
         Fake("List", "Jiný seznam", kids=[row("other")]),
         message_list(row("id-1"), nested, row("", "Sbaleno no id"), row("id-3", "Rozbaleno Carol Subject")),
     ])
-    assert [r.row_id for r in list_rows(root, children, read)] == ["id-1", "id-2"]
+    assert [r.row_id for r in list_rows(root, children, read)] == ["id-1", "id-2", "id-3"]
 
 
 def test_list_rows_empty_without_a_list(monkeypatch):
