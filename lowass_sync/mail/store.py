@@ -53,6 +53,10 @@ class Store:
         found = self.db.execute("SELECT row_id FROM rows UNION SELECT row_id FROM messages WHERE row_id != ''")
         return {r[0] for r in found}
 
+    def read_row_ids(self) -> set[str]:
+        """Row GUIDs whose message body is already stored (phase 2 skips these)."""
+        return {r[0] for r in self.db.execute("SELECT row_id FROM messages WHERE row_id != ''")}
+
     def add_row(self, row: MailRow) -> None:
         """Remember a list row without body (phase 1). Idempotent by row_id."""
         with self.db:

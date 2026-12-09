@@ -33,6 +33,13 @@ def test_known_row_ids_joins_rows_and_messages():
     assert store.known_row_ids() == {"listed", "read"}
 
 
+def test_read_row_ids_only_rows_with_a_body():
+    store = Store(":memory:")
+    store.add_row(MailRow("listed", "x"))
+    store.add_message(message(row_id="read"))
+    assert store.read_row_ids() == {"read"}
+
+
 def test_search_hit_and_miss():
     store = Store(":memory:")
     store.add_message(message())

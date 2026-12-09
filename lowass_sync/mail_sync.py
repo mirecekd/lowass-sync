@@ -119,7 +119,8 @@ def run(root, args: argparse.Namespace, *, list_rows: Callable = mail_view.list_
         new = sum(r.row_id not in known for r in rows) if args.dry_run or store is None else mail_store.iter_rows(store, rows)
         print(f"rows={len(rows)} new={new}")
         if args.read_bodies:
-            wanted = [r.row_id for r in rows if r.row_id not in known][: args.read_bodies]
+            done = store.read_row_ids() if store is not None else set()
+            wanted = [r.row_id for r in rows if r.row_id not in done][: args.read_bodies]
             tried, stored = bodies(root, args, None if args.dry_run else store, wanted)
             print(f"bodies={tried} stored={stored}")
     finally:

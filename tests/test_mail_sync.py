@@ -24,6 +24,9 @@ class FakeStore:
     def known_row_ids(self):
         return set(self.known)
 
+    def read_row_ids(self):
+        return set(self.known)
+
     def add_row(self, row):
         self.rows.append(row)
 
